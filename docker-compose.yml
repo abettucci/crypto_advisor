@@ -1,0 +1,43 @@
+services:
+  chatter:
+    image: ghcr.io/ggml-org/llama.cpp:server-cuda
+    volumes:
+    - ${LLM_MODEL_PATH:-./models/deepseek-r1-14b-Q4_K_M.gguf}:/models/deepseek-r1-14b-Q4_K_M.gguf
+    entrypoint: /app/llama-server
+    command: -m /models/deepseek-r1-14b-Q4_K_M.gguf --ctx-size 4096 -n 2048 -ngl 60 --port 8081
+    ports:
+      - 8081:8081
+    network_mode: host
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+  db:
+    image: postgres
+    restart: always
+    env_file:
+      - ./mounts/postgres.env
+    volumes:
+      - ./mounts/pgdata:/var/lib/postgresql/data
+    ports:
+      - 5432:5432
+    network_mode: host
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready"]
+      interval: 1s
+      timeout: 5s
+      retries: 10
+  migrations:
+    image: alpine/psql
+    network_mode: host
+    volumes:
+      - ./sql/setup.sql:/dev/setup.sql
+    entrypoint: psql
+    command: -h localhost -U $PGUSER -d trades -f /dev/setup.sql
+    depends_on:
+      - db
+
+
